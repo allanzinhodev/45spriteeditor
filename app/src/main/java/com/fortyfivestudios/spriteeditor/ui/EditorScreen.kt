@@ -29,6 +29,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -64,6 +66,7 @@ fun EditorScreen(state: EditorState) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var pendingFormat by remember { mutableStateOf(SaveFormat.OBD) }
+    var showMask by remember { mutableStateOf(false) }
 
     fun report(message: String?) { if (message != null) scope.launch { snackbar.showSnackbar(message) } }
 
@@ -112,12 +115,13 @@ fun EditorScreen(state: EditorState) {
             )
             HorizontalDivider()
             Row(Modifier.fillMaxSize()) {
-                ToolPanel(state, Modifier.width(132.dp).fillMaxHeight())
+                ToolPanel(state, onMask = { showMask = true }, Modifier.width(132.dp).fillMaxHeight())
                 Box(Modifier.weight(1f).fillMaxHeight().background(Color(0xFF202124))) { PixelCanvas(state) }
                 Navigator(state, Modifier.width(260.dp).fillMaxHeight())
             }
         }
     }
+    if (showMask) MaskDialog(state, onDismiss = { showMask = false }, onDone = { showMask = false; report(it) })
 }
 
 @Composable
@@ -148,10 +152,14 @@ private val TOOLS = listOf(Tool.PENCIL to "Lápis", Tool.ERASER to "Borracha", T
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ToolPanel(state: EditorState, modifier: Modifier) {
+private fun ToolPanel(state: EditorState, onMask: () -> Unit, modifier: Modifier) {
+    state.tick
     Column(modifier.verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         TOOLS.forEach { (tool, label) ->
             FilterChip(selected = state.tool == tool, onClick = { state.tool = tool }, label = { Text(label) }, modifier = Modifier.fillMaxWidth())
+        }
+        if (state.isOutfit && state.editor.group.layers > 1) {
+            OutlinedButton(onClick = onMask, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(4.dp)) { Text("Gerar máscara") }
         }
         HorizontalDivider()
         Text("Cor", style = MaterialTheme.typography.labelMedium)

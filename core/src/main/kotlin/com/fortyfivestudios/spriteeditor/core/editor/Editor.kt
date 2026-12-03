@@ -8,6 +8,7 @@ import com.fortyfivestudios.spriteeditor.core.model.OutfitPattern.WEST
 import com.fortyfivestudios.spriteeditor.core.model.PixelImage
 import com.fortyfivestudios.spriteeditor.core.model.Thing
 import com.fortyfivestudios.spriteeditor.core.model.ThingCategory
+import com.fortyfivestudios.spriteeditor.core.outfit.MaskGenerator
 import com.fortyfivestudios.spriteeditor.core.outfit.OutfitLayouts
 
 /** Which sprite cell is being edited: frame group, then the sprite index inside it. */
@@ -15,10 +16,18 @@ data class CellRef(val group: Int, val layer: Int, val x: Int, val y: Int, val z
 
 enum class Tool { PENCIL, ERASER, BUCKET, EYEDROPPER }
 
-/** One undo step: the pixels of [rect] (x, y, w, h) in [cell], before and after. */
+/** The pixels of [rect] (x, y, w, h) in [cell], before and after a change. */
 class Patch(val label: String, val cell: CellRef, val rect: IntArray, val before: IntArray, val after: IntArray) {
     val bytes get() = (before.size + after.size) * 4L
 }
+
+/** One undo step: one patch for a stroke, several for an operation over many cells. */
+class Step(val label: String, val patches: List<Patch>) {
+    val bytes get() = patches.sumOf { it.bytes }
+}
+
+/** Which cells Gerar Máscara changes: always the current part, every direction and mount. */
+enum class MaskScope { FRAME, GROUP, ALL_GROUPS }
 
 /**
  * Editing session of one thing. Strokes change one sprite cell and become one undo step each.
@@ -35,8 +44,8 @@ class Editor(val thing: Thing, private val historyLimitBytes: Long = 64L * 1024 
     var revision = 0L
         private set
 
-    private val undo = ArrayDeque<Patch>()
-    private val redo = ArrayDeque<Patch>()
+    private val undo = ArrayDeque<Step>()
+    private val redo = ArrayDeque<Step>()
     val canUndo get() = undo.isNotEmpty()
     val canRedo get() = redo.isNotEmpty()
 
@@ -136,35 +145,82 @@ class Editor(val thing: Thing, private val historyLimitBytes: Long = 64L * 1024 
 
     fun pick(x: Int, y: Int): Int? = image.takeIf { it.contains(x, y) }?.get(x, y)
 
+    // ------------------------------------------------------------ mask
+
+    /** Drawing cells (layer 0) that Gerar Máscara changes for [scope]; derived directions follow. */
+    fun maskCells(scope: MaskScope): List<CellRef> {
+        val c = cell
+        val groups = if (scope == MaskScope.ALL_GROUPS) thing.frameGroups.indices else listOf(c.group)
+        return groups.flatMap { gi ->
+            val g = thing.frameGroups[gi]
+            if (g.layers < 2 || c.y >= g.patternY) return@flatMap emptyList()
+            val frames = if (scope == MaskScope.FRAME) listOf(c.frame.coerceAtMost(g.frames - 1)) else (0 until g.frames).toList()
+            frames.flatMap { f ->
+                (0 until g.patternZ).flatMap { z ->
+                    (0 until g.patternX).filter { !(derivedDirections && g.patternX == 4 && (it == EAST || it == WEST)) }
+                        .map { x -> CellRef(gi, 0, x, c.y, z, f) }
+                }
+            }
+        }
+    }
+
+    /** Colors of the drawing in [scope], most used first: the choices for Gerar Máscara. */
+    fun maskColors(scope: MaskScope): List<Int> = MaskGenerator.colorsOf(maskCells(scope).map { spriteOf(it) })
+
+    /** Gerar Máscara over [scope], as one undo step. Returns the number of pixels changed. */
+    fun generateMask(colors: Set<Int>, maskColor: Int, amount: Float, scope: MaskScope): Int {
+        val patches = ArrayList<Patch>()
+        var hits = 0
+        for (dc in maskCells(scope)) {
+            val mc = dc.copy(layer = 1)
+            val drawing = spriteOf(dc); val mask = spriteOf(mc)
+            val drawingBefore = drawing.copy(); val maskBefore = mask.copy()
+            val n = MaskGenerator.apply(drawing, mask, colors, maskColor, amount)
+            if (n == 0) continue
+            hits += n
+            diff("Gerar máscara", dc, drawingBefore, drawing)?.let(patches::add)
+            diff("Gerar máscara", mc, maskBefore, mask)?.let(patches::add)
+        }
+        if (patches.isNotEmpty()) record(Step("Gerar máscara", patches))
+        return hits
+    }
+
+    private fun spriteOf(c: CellRef) = thing.frameGroups[c.group].sprite(c.layer, c.x, c.y, c.z, c.frame)
+
     // ------------------------------------------------------------ undo
 
-    private fun record(patch: Patch) {
-        undo.addLast(patch)
+    private fun record(patch: Patch) = record(Step(patch.label, listOf(patch)))
+
+    private fun record(step: Step) {
+        undo.addLast(step)
         redo.clear()
         var total = undo.sumOf { it.bytes }
         while (total > historyLimitBytes && undo.size > 1) total -= undo.removeFirst().bytes
-        afterChange(patch.cell)
+        step.patches.forEach { afterChange(it.cell) }
     }
 
     fun undo() {
-        val p = undo.removeLastOrNull() ?: return
-        apply(p, p.before)
-        redo.addLast(p)
+        val s = undo.removeLastOrNull() ?: return
+        apply(s, before = true)
+        redo.addLast(s)
     }
 
     fun redo() {
-        val p = redo.removeLastOrNull() ?: return
-        apply(p, p.after)
-        undo.addLast(p)
+        val s = redo.removeLastOrNull() ?: return
+        apply(s, before = false)
+        undo.addLast(s)
     }
 
-    private fun apply(p: Patch, pixels: IntArray) {
-        val c = p.cell
-        val img = thing.frameGroups[c.group].sprite(c.layer, c.x, c.y, c.z, c.frame)
-        val (rx, ry, rw, rh) = p.rect.toList()
-        for (j in 0 until rh) System.arraycopy(pixels, j * rw, img.pixels, (ry + j) * img.width + rx, rw)
-        cell = c
-        afterChange(c)
+    /** Puts back one side of [s]. Shows the changed cell, unless the current one is among them. */
+    private fun apply(s: Step, before: Boolean) {
+        for (p in s.patches) {
+            val img = spriteOf(p.cell)
+            val pixels = if (before) p.before else p.after
+            val (rx, ry, rw, rh) = p.rect.toList()
+            for (j in 0 until rh) System.arraycopy(pixels, j * rw, img.pixels, (ry + j) * img.width + rx, rw)
+            afterChange(p.cell)
+        }
+        if (s.patches.none { it.cell == cell }) cell = s.patches.first().cell
     }
 
     private fun afterChange(c: CellRef) {
@@ -185,6 +241,19 @@ class Editor(val thing: Thing, private val historyLimitBytes: Long = 64L * 1024 
     }
 
     companion object {
+        /** A patch over the bounding box of what differs, or null if nothing does. */
+        private fun diff(label: String, cell: CellRef, before: PixelImage, after: PixelImage): Patch? {
+            var minX = Int.MAX_VALUE; var minY = Int.MAX_VALUE; var maxX = -1; var maxY = -1
+            for (y in 0 until after.height) for (x in 0 until after.width) {
+                val i = y * after.width + x
+                if (before.pixels[i] == after.pixels[i]) continue
+                if (x < minX) minX = x; if (y < minY) minY = y; if (x > maxX) maxX = x; if (y > maxY) maxY = y
+            }
+            if (maxX < 0) return null
+            val rect = intArrayOf(minX, minY, maxX - minX + 1, maxY - minY + 1)
+            return Patch(label, cell, rect, region(before, rect), region(after, rect))
+        }
+
         private fun region(img: PixelImage, rect: IntArray): IntArray {
             val (x, y, w, h) = rect.toList()
             val out = IntArray(w * h)
