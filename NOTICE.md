@@ -41,3 +41,11 @@ Used for: outfit sheet layouts (Montar Outfit), mask generation (Gerar Mascara),
 ## LibreSprite
 
 https://github.com/LibreSprite/LibreSprite is used only as a reference for behavior. No LibreSprite code is copied into this project.
+
+## Assets Editor
+
+https://github.com/Arch-Mina/Assets-Editor is used only as a reference for the `.aec` file format. No Assets Editor code is copied into this project.
+
+## Aseprite file format
+
+The `.aseprite` reader and writer follow the public specification at https://github.com/aseprite/aseprite/blob/main/docs/ase-file-specs.md. No Aseprite code is copied into this project.

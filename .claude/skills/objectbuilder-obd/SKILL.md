@@ -24,16 +24,18 @@ Um **frame group** tem:
 - `layers`: outfit usa 2 (desenho e máscara).
 - `patternX`: direções (outfit: 4, na ordem N, L, S, O). `patternY`: addons (outfit: 3, base + addon 1 + addon 2). `patternZ`: montaria (outfit: 2, a pé e montado). Em items, os patterns servem a outras variações (por exemplo, pilhas e fluidos).
 - `frames`, e animação quando `frames > 1`: modo (0 assíncrono, 1 síncrono), `loopCount` (int32 com sinal), `startFrame` (int8 com sinal) e duração mínima/máxima por frame (uint32 ms).
-- Tipo do grupo: 0 = idle (DEFAULT), 1 = walking. O cliente não conhece outros tipos e o .obd não guarda nome de grupo. No 45spriteeditor, grupos com nome próprio (por exemplo, "Attack") têm `obdType = null` e ficam fora do .obd; o app avisa quais grupos ficaram de fora.
+- Tipo do grupo: 0 = idle (DEFAULT), 1 = walking. O cliente não conhece outros tipos e o .obd não guarda nome de grupo. O ObjectBuilder lê os grupos pela posição e ignora o byte de tipo. No 45spriteeditor, grupos com nome próprio (por exemplo, "Attack") têm `clientType = null` e ficam fora do .obd; o app avisa quais grupos ficaram de fora.
 
-**Ordem dos sprites** dentro do grupo (índice linear, o mesmo do cliente):
+**Ordem dos tiles** dentro do grupo (índice linear, o mesmo do cliente 10.98):
 
 ```
 index = ((((((frame % frames) * patternZ + z) * patternY + y) * patternX + x) * layers + layer) * height + h) * width + w
 total = width * height * layers * patternX * patternY * patternZ * frames
 ```
 
-`h` e `w` contam tiles a partir do canto inferior direito (o tile âncora), como no cliente.
+`h` e `w` contam tiles a partir do canto inferior direito (o tile âncora), como no cliente: o tile (0, 0) é o 32×32 do canto inferior direito da célula.
+
+**No 45spriteeditor**, o modelo guarda a **célula inteira** (por exemplo, 64×64) por `(layer, x, y, z, frame)`, igual ao formato 12+ (ver a skill `assets-editor-aec`). O `ObdCodec` divide a célula em tiles ao gravar e junta os tiles ao ler. `exactSize` é gravado como o maior lado da célula.
 
 ## Pixels de um sprite
 
@@ -41,7 +43,9 @@ Tile de 32×32, 4 bytes por pixel em **ARGB big-endian** (A, R, G, B), linha a l
 
 ## Container
 
-O arquivo inteiro é comprimido com o LZMA do Flash (`ByteArray.compress(LZMA)`). Depois de descomprimir, os números são **little-endian**. A biblioteca `org.tukaani:xz` (`LZMAInputStream`/`LZMAOutputStream`) lê e grava o formato `.lzma`. Confirme a compatibilidade com arquivos .obd reais num teste antes de confiar no encoder.
+O arquivo inteiro é comprimido com o LZMA do Flash (`ByteArray.compress(LZMA)`): o formato `.lzma` (LZMA-alone), com 5 bytes de propriedades, o tamanho descomprimido em u64 little-endian e o stream sem marcador de fim. O Assets Editor lê e grava `.obd` com esse mesmo cabeçalho. Depois de descomprimir, os números são **little-endian**. O `:core` usa `org.tukaani:xz` (`LZMAInputStream`/`LZMAOutputStream`).
+
+Animação: `loopCount` < 0 é pingue-pongue, 0 é infinito, > 0 é contado. `startFrame` < 0 é início aleatório.
 
 Para detectar a versão, leia o primeiro uint16: 300 = v3, 200 = v2, ≥ 710 = v1 (nesse caso o número já é a versão do cliente).
 
@@ -64,7 +68,7 @@ Para detectar a versão, leia o primeiro uint16: 300 = v3, 200 = v2, ≥ 710 = v
 
 O offset depois da categoria permite **pular as propriedades sem interpretá-las**. É assim que o app preserva as propriedades de um .obd v2/v3: guarda os bytes entre o offset da categoria + 5 e o offset gravado, e os devolve iguais ao salvar.
 
-## Diferenças das versões antigas (só leitura)
+## Diferenças das versões antigas (só leitura; v1 ainda não implementada)
 
 - **v2 (200)**: um único frame group, sem byte de quantidade e sem tipo de grupo. Cada sprite é id u32 + exatamente 4096 bytes, **sem** o campo de tamanho. O resto é igual à v3.
 - **v1**: começa direto com a versão do cliente (u16), depois a categoria como **string** (u16 de tamanho + texto), e não tem o offset. As propriedades usam o dialeto da versão do cliente: ≤730, ≤750, ≤772, ≤854, ≤986 e o resto (`ThingSerializer.readProperties1..6` no ObjectBuilder). Um grupo, sem dados de animação: cada frame recebe a duração padrão da categoria. Sprites com id u32 + tamanho u32 + pixels. Para converter v1 em v3, as propriedades precisam ser interpretadas e regravadas no conjunto de flags da v3; não dá para copiar os bytes.

@@ -102,7 +102,7 @@ Cada script do `opentibia-tools` vira um recurso do editor. O script é a especi
 
 | Script | Recurso no editor | Fatia do MVP |
 | --- | --- | --- |
-| `Montar Outfit.lua` | importar e exportar a sheet de outfit nas ordens por frame e por categoria | 2 |
+| `Montar Outfit.lua` | importar e exportar a sheet de outfit nas ordens por frame e por categoria (`OutfitLayouts.exportSheet/importSheet`), e o arquivo de edição `.aseprite` com as mesmas layers, tags e colunas (`OutfitLayouts.toAseprite/fromAseprite`). Conferido: o script monta, a partir do `.aseprite` do editor, a mesma sheet que o editor exporta | 2 (já no `:core`) |
 | `Gerar Mascara.lua` | gerar máscara pelas cores da paleta (cinza + 10% mais claro, máscara em +64 px) | 2 |
 | `flip_position.lua` | direções derivadas (transposição) | 2 |
 | `unificar_paleta.lua` | recolorir pelas cores de uma referência e gerar tons intermediários; exportar `.gpl` | 4 |
