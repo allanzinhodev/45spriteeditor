@@ -103,7 +103,7 @@ Cada script do `opentibia-tools` vira um recurso do editor. O script é a especi
 | Script | Recurso no editor | Fatia do MVP |
 | --- | --- | --- |
 | `Montar Outfit.lua` | importar e exportar a sheet de outfit nas ordens por frame e por categoria (`OutfitLayouts.exportSheet/importSheet`), e o arquivo de edição `.aseprite` com as mesmas layers, tags e colunas (`OutfitLayouts.toAseprite/fromAseprite`). Conferido: o script monta, a partir do `.aseprite` do editor, a mesma sheet que o editor exporta | 2 (já no `:core`) |
-| `Gerar Mascara.lua` | gerar máscara pelas cores da paleta (cinza + 10% mais claro, máscara em +64 px) | 2 |
+| `Gerar Mascara.lua` | gerar máscara pelas cores do desenho (cinza + 10% mais claro); a máscara vai para a camada 1 da mesma célula, sem o deslocamento de +64 px (`outfit/MaskGenerator`, `Editor.generateMask`). Preview colorido em `outfit/OutfitColors` | 2 (feito) |
 | `flip_position.lua` | direções derivadas (transposição) | 2 |
 | `unificar_paleta.lua` | recolorir pelas cores de uma referência e gerar tons intermediários; exportar `.gpl` | 4 |
 | `tibia-wall-tiled/` | preview de parede repetida a cada 32 px, com pintura entre as cópias | 5 |

@@ -203,6 +203,11 @@ private fun Navigator(state: EditorState, modifier: Modifier) {
     val outfit = state.isOutfit
     Surface(modifier, tonalElevation = 1.dp) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (outfit && g.layers > 1) {
+                Section("Preview")
+                OutfitPreview(state)
+                HorizontalDivider()
+            }
             Section("Animação")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 editor.thing.frameGroups.forEachIndexed { i, group ->

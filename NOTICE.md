@@ -6,7 +6,7 @@
 
 https://github.com/punkice3407/ObjectBuilder (fork of https://github.com/ottools/ObjectBuilder)
 
-Used for: thing and frame group model, sprite index order, `.obd` format.
+Used for: thing and frame group model, sprite index order, `.obd` format, outfit color table (`OutfitColors.hsiToArgb`).
 
 ```
 The MIT License (MIT)
